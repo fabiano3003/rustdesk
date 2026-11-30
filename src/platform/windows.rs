@@ -1553,6 +1553,28 @@ pub fn rename_exe_cmd(src_exe: &str, path: &str) -> ResultType<String> {
     }
 }
 
+// Telesys: o pacote traz rustdesk.exe e o nome do aplicativo vem do build
+// (TELESYS_APP_NAME), então a instalação precisa renomear para <app_name>.exe,
+// que é o caminho usado pelo serviço, atalhos e execução após instalar.
+fn telesys_install_rename_exe_cmd(src_exe: &str, path: &str) -> ResultType<String> {
+    let src_exe_filename = PathBuf::from(src_exe)
+        .file_name()
+        .ok_or(anyhow!("Can't get file name of {src_exe}"))?
+        .to_string_lossy()
+        .to_string();
+    let app_name = crate::get_app_name();
+    if src_exe_filename.eq_ignore_ascii_case(&format!("{app_name}.exe")) {
+        return Ok("".to_owned());
+    }
+    validate_install_value(&src_exe_filename)?;
+    Ok(format!(
+        "
+if exist \"{path}\\{app_name}.exe\" del /F /Q \"{path}\\{app_name}.exe\"
+move /Y \"{path}\\{src_exe_filename}\" \"{path}\\{app_name}.exe\"
+"
+    ))
+}
+
 #[inline]
 pub fn remove_meta_toml_cmd(is_msi: bool, path: &str) -> String {
     if is_msi && crate::is_custom_client() {
@@ -1828,6 +1850,7 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
 chcp 65001
 md \"{path}\"
 {copy_exe}
+{rename_exe}
 reg add {subkey} /f
 reg add {subkey} /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
 reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{app_name}\"
@@ -1859,6 +1882,7 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
         sleep = if debug { "timeout 300" } else { "" },
         dels = if debug { "" } else { &dels },
         copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
+        rename_exe = telesys_install_rename_exe_cmd(&src_exe, &path)?,
         import_config = get_import_config(&exe),
     );
     run_cmds(
