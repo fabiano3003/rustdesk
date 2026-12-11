@@ -249,6 +249,14 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # Telesys: a imagem Windows do GitHub ficou sem unzip no Git Bash e o setup.sh do
+      # subosito/flutter-action falhava em silêncio ("unzip: command not found" -> sem flutter).
+      - name: Install unzip (flutter-action)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress }
+          unzip -v | Select-Object -First 1
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
